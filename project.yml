@@ -1,0 +1,58 @@
+name: Foxhole
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+targets:
+  Foxhole:
+    type: application
+    platform: iOS
+    sources:
+      - path: ios/Foxhole/FoxholeApp.swift
+      - path: ios/Foxhole/FoxholeModel.swift
+      - path: ios/Foxhole/AccountVault.swift
+      - path: ios/Foxhole/Foxhole-Bridging-Header.h
+      - path: ios/Foxhole/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.foxholers.app.ios
+        INFOPLIST_FILE: ios/Foxhole/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ios/Foxhole/Foxhole.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: ios/Foxhole/Foxhole-Bridging-Header.h
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_BITCODE: NO
+    dependencies:
+      - target: FoxholeTunnel
+        embed: true
+        codeSign: true
+      - framework: NetworkExtension.framework
+      - framework: AuthenticationServices.framework
+      - framework: build/FoxholeCore.xcframework
+        embed: false
+  FoxholeTunnel:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ios/FoxholeTunnel/PacketTunnelProvider.swift
+      - path: ios/FoxholeTunnel/FoxholeCore.h
+      - path: ios/FoxholeTunnel/FoxholeTunnel-Bridging-Header.h
+      - path: ios/Foxhole/AccountVault.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.foxholers.app.ios.tunnel
+        INFOPLIST_FILE: ios/FoxholeTunnel/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ios/FoxholeTunnel/FoxholeTunnel.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: ios/FoxholeTunnel/FoxholeTunnel-Bridging-Header.h
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    dependencies:
+      - framework: NetworkExtension.framework
+      - framework: build/FoxholeCore.xcframework
+        embed: false

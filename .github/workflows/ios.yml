@@ -1,0 +1,41 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build Rust XCFramework and Xcode project
+        run: ./build-apple.sh
+
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild \
+            -project Foxhole.xcodeproj \
+            -scheme Foxhole \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build/derived \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          mkdir -p Payload
+          cp -R build/derived/Build/Products/Release-iphoneos/Foxhole.app Payload/
+          zip -qry Foxhole-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Foxhole-unsigned-ipa
+          path: Foxhole-unsigned.ipa

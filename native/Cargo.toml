@@ -1,0 +1,23 @@
+[package]
+name = "foxhole-ios-core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+base64 = "0.22"
+bytes = "1"
+cidr = "0.3"
+h2 = "0.4"
+http = "1"
+percent-encoding = "2"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-util = "0.7"
+tun2proxy = { version = "0.8.7", default-features = false }
+url = "2.5"
+webpki-roots = "1.0.12"
+zeroize = "1"
