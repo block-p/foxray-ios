@@ -155,7 +155,7 @@ fn parse_ios_rules(text: &str) -> Result<routing::Rules, String> {
 
 fn c_string(value: String) -> *mut c_char {
     CString::new(value)
-        .unwrap_or_else(|_| CString::new("Foxhole returned invalid text.").unwrap())
+        .unwrap_or_else(|_| CString::new("Foxray returned invalid text.").unwrap())
         .into_raw()
 }
 
@@ -163,7 +163,7 @@ fn guarded_string(operation: impl FnOnce() -> Result<String, String>) -> *mut c_
     match catch_unwind(AssertUnwindSafe(operation)) {
         Ok(Ok(value)) => c_string(value),
         Ok(Err(error)) => c_string(format!("ERR:{error}")),
-        Err(_) => c_string("ERR:Foxhole's VPN engine stopped unexpectedly.".into()),
+        Err(_) => c_string("ERR:Foxray's VPN engine stopped unexpectedly.".into()),
     }
 }
 
@@ -205,7 +205,11 @@ fn connect_inner(
     context: *mut c_void,
     writer: PacketWriter,
 ) -> Result<String, String> {
-    if session().lock().map_err(|_| "VPN session state is unavailable.")?.is_some() {
+    if session()
+        .lock()
+        .map_err(|_| "VPN session state is unavailable.")?
+        .is_some()
+    {
         return Err("VPN is already connected.".into());
     }
 
@@ -221,9 +225,7 @@ fn connect_inner(
         for server in location
             .servers
             .iter()
-            .filter(|server| {
-                !server.quarantined && server.hostname.ends_with(".fastly-masque.net")
-            })
+            .filter(|server| !server.quarantined && server.hostname.ends_with(".fastly-masque.net"))
             .take(limit)
         {
             candidates.push((
@@ -248,10 +250,9 @@ fn connect_inner(
             .map(|(host, port, _, _)| (host.clone(), *port, None))
             .collect(),
     );
-    let best = timings
-        .first()
-        .map(|(index, _)| *index)
-        .ok_or("Could not reach a Firefox VPN server. Check the internet connection and try again.")?;
+    let best = timings.first().map(|(index, _)| *index).ok_or(
+        "Could not reach a Firefox VPN server. Check the internet connection and try again.",
+    )?;
     let (hostname, port, display_name, code) = candidates.swap_remove(best);
     let account = FirefoxAccount { auth_token: token };
     let server = serverlist::Server {
@@ -268,7 +269,7 @@ fn connect_inner(
     let info = proxy
         .initial_ip
         .as_ref()
-        .ok_or("Foxhole could not verify the VPN exit IP.")?;
+        .ok_or("Foxray could not verify the VPN exit IP.")?;
     let ip = info.address.to_string();
     let place = info.place.clone();
     let network = info.network.clone();
@@ -289,7 +290,7 @@ fn connect_inner(
     args.proxy = format!("socks5://{local}")
         .as_str()
         .try_into()
-        .map_err(|_| "Could not configure the Foxhole VPN proxy.")?;
+        .map_err(|_| "Could not configure the Foxray VPN proxy.")?;
     args.dns = ArgDns::Virtual;
     args.dns_addr = "198.18.0.2"
         .parse()
@@ -339,7 +340,9 @@ fn connect_inner(
         }
     }
 
-    *packets().lock().map_err(|_| "VPN packet input is unavailable.")? = Some(input);
+    *packets()
+        .lock()
+        .map_err(|_| "VPN packet input is unavailable.")? = Some(input);
     let result = serde_json::json!({
         "ok": true,
         "country": &display_name,
@@ -349,7 +352,9 @@ fn connect_inner(
         "network": &network,
     })
     .to_string();
-    *session().lock().map_err(|_| "VPN session state is unavailable.")? = Some(Session {
+    *session()
+        .lock()
+        .map_err(|_| "VPN session state is unavailable.")? = Some(Session {
         proxy,
         stop,
         worker: Some(worker),
@@ -521,7 +526,7 @@ pub extern "C" fn foxhole_ios_refresh_ip() -> *mut c_char {
             .map_err(|_| "VPN session state is unavailable.")?
             .as_ref()
             .map(|active| active.proxy.local)
-            .ok_or("Connect to Foxhole VPN before refreshing the exit IP.")?;
+            .ok_or("Connect to Foxray VPN before refreshing the exit IP.")?;
         let info = network::public_ip(Some(local))?;
         Ok(serde_json::json!({
             "ip": info.address.to_string(),

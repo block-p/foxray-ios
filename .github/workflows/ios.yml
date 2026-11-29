@@ -4,6 +4,11 @@ on:
   push:
     branches: ["main"]
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: App version for the IPA
+        required: true
+        default: "0.1.13"
 
 jobs:
   ios:
@@ -20,22 +25,26 @@ jobs:
         run: ./build-apple.sh
 
       - name: Build unsigned IPA
+        env:
+          FOXRAY_VERSION: ${{ github.event.inputs.release_version || '0.1.13' }}
         run: |
           xcodebuild \
-            -project Foxhole.xcodeproj \
-            -scheme Foxhole \
+            -project Foxray.xcodeproj \
+            -scheme Foxray \
             -sdk iphoneos \
             -configuration Release \
             -derivedDataPath build/derived \
+            MARKETING_VERSION="$FOXRAY_VERSION" \
+            CURRENT_PROJECT_VERSION="$FOXRAY_VERSION" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build
           mkdir -p Payload
-          cp -R build/derived/Build/Products/Release-iphoneos/Foxhole.app Payload/
-          zip -qry Foxhole-unsigned.ipa Payload
+          cp -R build/derived/Build/Products/Release-iphoneos/Foxray.app Payload/
+          zip -qry "Foxray-unsigned-v$FOXRAY_VERSION.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Foxhole-unsigned-ipa
-          path: Foxhole-unsigned.ipa
+          name: foxray-unsigned-ipa
+          path: Foxray-unsigned-v${{ github.event.inputs.release_version || '0.1.13' }}.ipa

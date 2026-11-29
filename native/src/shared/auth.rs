@@ -10,13 +10,13 @@ use rand::RngCore;
 use serde_json::{Value, json};
 #[cfg(any(target_os = "android", not(target_os = "ios")))]
 use sha2::{Digest, Sha256};
+#[cfg(any(target_os = "android", not(target_os = "ios")))]
+use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::{
     io::Write,
     process::{Command, Stdio},
 };
-#[cfg(any(target_os = "android", not(target_os = "ios")))]
-use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(any(target_os = "android", not(target_os = "ios")))]
 use zeroize::Zeroizing;
 
@@ -67,7 +67,8 @@ pub fn request_vpn_token(account: &FirefoxAccount) -> Result<crate::guardian::Pa
         "grant_type": "fxa-credentials",
         "scope": SCOPE,
         "ttl": 86400
-        }).to_string();
+        })
+        .to_string();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| "System clock is set before 1970.".to_owned())?
@@ -101,32 +102,53 @@ pub fn request_vpn_token(account: &FirefoxAccount) -> Result<crate::guardian::Pa
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("Could not start curl to contact Mozilla: {e}"))?;
-        child.stdin.take().ok_or("Could not prepare the Mozilla request.")?
+        child
+            .stdin
+            .take()
+            .ok_or("Could not prepare the Mozilla request.")?
             .write_all(config.as_bytes())
             .map_err(|e| format!("Could not send the signed request to curl: {e}"))?;
-        let output = child.wait_with_output()
+        let output = child
+            .wait_with_output()
             .map_err(|e| format!("Mozilla request failed: {e}"))?;
         let response = String::from_utf8_lossy(&output.stdout);
         let (json_body, status) = response.rsplit_once('\n').ok_or_else(|| {
             let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            if error.is_empty() { "Mozilla returned an unreadable response.".to_owned() }
-            else { format!("Could not reach Mozilla account service: {error}") }
+            if error.is_empty() {
+                "Mozilla returned an unreadable response.".to_owned()
+            } else {
+                format!("Could not reach Mozilla account service: {error}")
+            }
         })?;
         if !output.status.success() {
-            return Err(format!("Could not reach Mozilla account service: {}",
-                String::from_utf8_lossy(&output.stderr).trim()));
+            return Err(format!(
+                "Could not reach Mozilla account service: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
         }
         let document: Value = serde_json::from_str(json_body).unwrap_or(Value::Null);
         if !status.starts_with('2') {
-            let message = document.get("message").and_then(Value::as_str)
+            let message = document
+                .get("message")
+                .and_then(Value::as_str)
                 .unwrap_or("Mozilla did not issue a VPN access token.");
             return Err(format!("Mozilla sign-in failed (HTTP {status}): {message}"));
         }
-        let access_token = document.get("access_token").and_then(Value::as_str)
+        let access_token = document
+            .get("access_token")
+            .and_then(Value::as_str)
             .ok_or("Mozilla replied without a VPN access token.")?;
         let access_token = Zeroizing::new(access_token.to_owned());
         crate::guardian::fetch_pass(&access_token)
     }
+}
+
+#[cfg(target_os = "ios")]
+pub fn valid_vpn_access_token(token: &str) -> bool {
+    (16..=8192).contains(&token.len())
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._~+/-=".contains(&byte))
 }
 
 #[cfg(target_os = "android")]
@@ -138,9 +160,14 @@ pub fn valid_fxa_session_token(token: &str) -> bool {
 pub fn fxa_session_verified(session_token: &str) -> Result<bool, String> {
     let status = fxa_request(session_token, "GET", "/v1/session/status", None)?;
     let details = status.get("details").unwrap_or(&Value::Null);
-    Ok(status.get("state").and_then(Value::as_str) == Some("verified")
-        && details.get("accountEmailVerified").and_then(Value::as_bool) != Some(false)
-        && details.get("sessionVerificationMeetsMinimumAAL").and_then(Value::as_bool) != Some(false))
+    Ok(
+        status.get("state").and_then(Value::as_str) == Some("verified")
+            && details.get("accountEmailVerified").and_then(Value::as_bool) != Some(false)
+            && details
+                .get("sessionVerificationMeetsMinimumAAL")
+                .and_then(Value::as_bool)
+                != Some(false),
+    )
 }
 
 #[cfg(target_os = "android")]
@@ -150,16 +177,34 @@ fn exchange_fxa_access_token(session_token: &str) -> Result<String, String> {
         "grant_type": "fxa-credentials",
         "scope": SCOPE,
         "ttl": 86400
-    }).to_string();
-    let document = fxa_request(session_token, "POST", "/v1/oauth/token", Some(body.as_bytes()))?;
-    document.get("access_token").and_then(Value::as_str)
-        .filter(|token| (16..=8192).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_alphanumeric() || b"._~+/-=".contains(&b)))
+    })
+    .to_string();
+    let document = fxa_request(
+        session_token,
+        "POST",
+        "/v1/oauth/token",
+        Some(body.as_bytes()),
+    )?;
+    document
+        .get("access_token")
+        .and_then(Value::as_str)
+        .filter(|token| {
+            (16..=8192).contains(&token.len())
+                && token
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._~+/-=".contains(&b))
+        })
         .map(str::to_owned)
         .ok_or_else(|| "Mozilla did not issue a VPN-scoped access token.".to_owned())
 }
 
 #[cfg(target_os = "android")]
-fn fxa_request(session_token: &str, method: &str, path: &str, body: Option<&[u8]>) -> Result<Value, String> {
+fn fxa_request(
+    session_token: &str,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<Value, String> {
     if !valid_fxa_session_token(session_token) {
         return Err("Mozilla sign-in needs to be completed again.".into());
     }
@@ -170,49 +215,72 @@ fn fxa_request(session_token: &str, method: &str, path: &str, body: Option<&[u8]
         .map_err(|_| "Could not derive Firefox sign-in credentials.".to_owned())?;
     let id = hex(&material[..32]);
     let key = &material[32..];
-    let mut timestamp = SystemTime::now().duration_since(UNIX_EPOCH)
-        .map_err(|_| "System clock is set before 1970.".to_owned())?.as_secs();
+    let mut timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "System clock is set before 1970.".to_owned())?
+        .as_secs();
     for attempt in 0..2 {
         let authorization = hawk_authorization(method, path, body, &id, key, timestamp)?;
         let mut headers = vec![("Authorization", authorization.as_str())];
-        if body.is_some() { headers.push(("Content-Type", "application/json")); }
+        if body.is_some() {
+            headers.push(("Content-Type", "application/json"));
+        }
         let response = if let Some(body) = body {
             crate::http::post_json(&format!("{API_URL}{path}"), &headers, body)?
         } else {
             crate::http::get(&format!("{API_URL}{path}"), &headers)?
         };
         let document: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
-        if (200..300).contains(&response.status) { return Ok(document); }
+        if (200..300).contains(&response.status) {
+            return Ok(document);
+        }
         if attempt == 0 && document.get("errno").and_then(Value::as_u64) == Some(111) {
             if let Some(server_time) = document.get("serverTime").and_then(Value::as_u64) {
                 timestamp = server_time;
                 continue;
             }
         }
-        return Err(format!("Mozilla account server refused the request (HTTP {}).", response.status));
+        return Err(format!(
+            "Mozilla account server refused the request (HTTP {}).",
+            response.status
+        ));
     }
     Err("Mozilla account server refused the request.".into())
 }
 
 #[cfg(target_os = "android")]
-fn hawk_authorization(method: &str, path: &str, body: Option<&[u8]>, id: &str, key: &[u8], timestamp: u64) -> Result<String, String> {
+fn hawk_authorization(
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+    id: &str,
+    key: &[u8],
+    timestamp: u64,
+) -> Result<String, String> {
     let mut nonce_bytes = [0u8; 6];
     rand::thread_rng().fill_bytes(&mut nonce_bytes);
     let nonce = STANDARD.encode(nonce_bytes);
-    let hash = body.map(|body| {
-        let mut payload = b"hawk.1.payload\napplication/json\n".to_vec();
-        payload.extend_from_slice(body);
-        payload.push(b'\n');
-        STANDARD.encode(Sha256::digest(payload))
-    }).unwrap_or_default();
-    let normalized = format!("hawk.1.header\n{timestamp}\n{nonce}\n{method}\n{path}\n{API_HOST}\n443\n{hash}\n\n");
-    let mut mac = HmacSha256::new_from_slice(key).map_err(|_| "Could not sign the Mozilla request.")?;
+    let hash = body
+        .map(|body| {
+            let mut payload = b"hawk.1.payload\napplication/json\n".to_vec();
+            payload.extend_from_slice(body);
+            payload.push(b'\n');
+            STANDARD.encode(Sha256::digest(payload))
+        })
+        .unwrap_or_default();
+    let normalized = format!(
+        "hawk.1.header\n{timestamp}\n{nonce}\n{method}\n{path}\n{API_HOST}\n443\n{hash}\n\n"
+    );
+    let mut mac =
+        HmacSha256::new_from_slice(key).map_err(|_| "Could not sign the Mozilla request.")?;
     mac.update(normalized.as_bytes());
     let signature = STANDARD.encode(mac.finalize().into_bytes());
     Ok(if hash.is_empty() {
         format!("Hawk id=\"{id}\", ts=\"{timestamp}\", nonce=\"{nonce}\", mac=\"{signature}\"")
     } else {
-        format!("Hawk id=\"{id}\", ts=\"{timestamp}\", nonce=\"{nonce}\", hash=\"{hash}\", mac=\"{signature}\"")
+        format!(
+            "Hawk id=\"{id}\", ts=\"{timestamp}\", nonce=\"{nonce}\", hash=\"{hash}\", mac=\"{signature}\""
+        )
     })
 }
 

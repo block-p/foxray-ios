@@ -117,7 +117,7 @@ impl Proxy {
         });
         let worker_failure = failure.clone();
         let worker = thread::Builder::new()
-            .name("foxhole-proxy".into())
+            .name("foxray-proxy".into())
             .spawn(move || {
                 rt.block_on(run(listener, state, account, stop_rx, worker_failure));
                 rt.shutdown_background();

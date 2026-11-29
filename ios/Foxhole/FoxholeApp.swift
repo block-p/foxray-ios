@@ -15,6 +15,13 @@ struct FoxholeApp: App {
 private struct FoxholeView: View {
     @ObservedObject var model: FoxholeModel
     @State private var routingExpanded = false
+    @State private var ruleAction = "proxy vpn"
+    @State private var ruleTarget = ""
+
+    private let ruleActions = [
+        ("VPN", "proxy vpn"), ("Direct", "proxy direct"), ("Block", "proxy block"),
+        ("Bypass IP", "tun direct"), ("Shield allow", "shield allow"), ("Shield block", "shield block")
+    ]
 
     private let background = Color(red: 16, green: 19, blue: 17)
     private let panel = Color(red: 25, green: 29, blue: 26)
@@ -55,7 +62,7 @@ private struct FoxholeView: View {
                 .frame(width: 42, height: 42)
                 .background(green, in: RoundedRectangle(cornerRadius: 13))
             VStack(alignment: .leading, spacing: 2) {
-                Text("foxhole").font(.system(size: 21, weight: .bold))
+                Text("foxray").font(.system(size: 21, weight: .bold))
                 Text(model.connected ? "Connected" : "Private connection")
                     .font(.footnote).foregroundStyle(muted)
             }
@@ -247,7 +254,31 @@ private struct FoxholeView: View {
     private var routingCard: some View {
         DisclosureGroup(isExpanded: $routingExpanded) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Domain, split tunnel, and Shield rules · one per line")
+                Toggle("Kill Switch", isOn: $model.killSwitch)
+                    .disabled(model.busy || model.connecting || model.connected)
+                Text("Protects traffic while the tunnel starts or reconnects. Incompatible with direct routes.")
+                    .font(.caption2).foregroundStyle(muted)
+                HStack {
+                    TextField(ruleAction == "tun direct" ? "192.0.2.0/24" : "example.org", text: $ruleTarget)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .textFieldStyle(.roundedBorder)
+                    Picker("Action", selection: $ruleAction) {
+                        ForEach(ruleActions.indices, id: \.self) { index in
+                            Text(ruleActions[index].0).tag(ruleActions[index].1)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    Button("Add") {
+                        if model.addRoutingRule(action: ruleAction, target: ruleTarget) {
+                            ruleTarget = ""
+                        }
+                    }
+                    .disabled(ruleTarget.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .disabled(model.busy || model.connecting)
+                Text("Advanced rules · one per line")
                     .font(.caption).foregroundStyle(muted)
                 TextEditor(text: $model.routingRules)
                     .font(.system(size: 13, design: .monospaced))
@@ -261,9 +292,6 @@ private struct FoxholeView: View {
                     .font(.caption2.monospaced())
                     .foregroundStyle(muted)
                     .textSelection(.enabled)
-                Text("System kill switch is unavailable on iOS.")
-                    .font(.caption2)
-                    .foregroundStyle(muted)
                 HStack {
                     Spacer()
                     Button(action: model.saveRoutingRules) {

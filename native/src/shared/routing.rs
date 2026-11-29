@@ -325,7 +325,7 @@ pub fn parse_bypass(value: &str) -> Result<IpCidr, String> {
             .into_iter()
             .any(|network| overlaps(cidr, network.parse().unwrap()))
     {
-        return Err("The network is too broad or overlaps addresses reserved by Foxhole.".into());
+        return Err("The network is too broad or overlaps addresses reserved by Foxray.".into());
     }
     Ok(cidr)
 }
@@ -416,7 +416,7 @@ pub fn edit() -> Result<Option<Rules>, String> {
             .args([
                 "--text-info",
                 "--editable",
-                "--title=Foxhole Routing Rules",
+                "--title=Foxray Routing Rules",
                 "--width=640",
                 "--height=400",
                 "--ok-label=Save",
@@ -448,7 +448,7 @@ pub fn edit() -> Result<Option<Rules>, String> {
                     .args([
                         "--error",
                         "--no-markup",
-                        "--title=Foxhole Routing Rules",
+                        "--title=Foxray Routing Rules",
                         "--text",
                         &error,
                     ])

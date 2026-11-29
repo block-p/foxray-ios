@@ -1,7 +1,5 @@
 use serde_json::Value;
-use std::{
-    net::{IpAddr, SocketAddr},
-};
+use std::net::{IpAddr, SocketAddr};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::process::Command;
 
@@ -18,30 +16,31 @@ fn get(url: &str, proxy: Option<SocketAddr>) -> Option<String> {
             Some(proxy) => crate::http::get_via_proxy(url, proxy).ok()?,
             None => crate::http::get(url, &[]).ok()?,
         };
-        return (200..300).contains(&response.status)
+        return (200..300)
+            .contains(&response.status)
             .then(|| String::from_utf8_lossy(&response.body).trim().to_owned());
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-    let mut curl = Command::new("curl");
-    curl.args([
-        "--disable",
-        "--fail",
-        "--silent",
-        "--max-time",
-        "7",
-        "--max-filesize",
-        "65536",
-    ]);
-    if let Some(addr) = proxy {
-        curl.args(["--noproxy", "", "--proxy", &format!("socks5h://{addr}")]);
-    } else {
-        curl.args(["--noproxy", "*"]);
-    }
-    let out = curl.arg(url).output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        let mut curl = Command::new("curl");
+        curl.args([
+            "--disable",
+            "--fail",
+            "--silent",
+            "--max-time",
+            "7",
+            "--max-filesize",
+            "65536",
+        ]);
+        if let Some(addr) = proxy {
+            curl.args(["--noproxy", "", "--proxy", &format!("socks5h://{addr}")]);
+        } else {
+            curl.args(["--noproxy", "*"]);
+        }
+        let out = curl.arg(url).output().ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
     }
 }
 

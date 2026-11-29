@@ -30,4 +30,4 @@ xcodebuild -create-xcframework \
 rm -f "$SIMULATOR.a" "$DEVICE.a"
 (cd "$ROOT" && xcodegen generate --spec project.yml)
 
-echo "Generated $ROOT/Foxhole.xcodeproj"
+echo "Generated $ROOT/Foxray.xcodeproj"

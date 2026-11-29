@@ -40,7 +40,10 @@ fn request(
         net::TcpStream,
         time::{Duration, timeout},
     };
-    use tokio_rustls::{TlsConnector, rustls::{ClientConfig, RootCertStore, pki_types::ServerName}};
+    use tokio_rustls::{
+        TlsConnector,
+        rustls::{ClientConfig, RootCertStore, pki_types::ServerName},
+    };
 
     let url = url::Url::parse(raw_url).map_err(|_| "Invalid HTTPS address.".to_owned())?;
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
@@ -148,16 +151,23 @@ fn request(
         })
         .map_err(|error| format!("Could not reach Mozilla securely: {error}"))?;
 
-    let split = result.windows(4).position(|part| part == b"\r\n\r\n")
+    let split = result
+        .windows(4)
+        .position(|part| part == b"\r\n\r\n")
         .ok_or("HTTPS server returned an invalid response.")?;
     let header = std::str::from_utf8(&result[..split])
         .map_err(|_| "HTTPS server returned an invalid response.")?;
-    let status = header.lines().next()
+    let status = header
+        .lines()
+        .next()
         .and_then(|line| line.split_ascii_whitespace().nth(1))
         .and_then(|code| code.parse::<u16>().ok())
         .ok_or("HTTPS server returned an invalid status.")?;
     let mut payload = result[split + 4..].to_vec();
-    if header.lines().any(|line| line.eq_ignore_ascii_case("transfer-encoding: chunked")) {
+    if header
+        .lines()
+        .any(|line| line.eq_ignore_ascii_case("transfer-encoding: chunked"))
+    {
         let mut decoded = Vec::new();
         let mut offset = 0;
         loop {
@@ -165,11 +175,16 @@ fn request(
                 return Err("HTTPS server returned an invalid chunked response.".into());
             };
             let length = std::str::from_utf8(&payload[offset..offset + end])
-                .ok().and_then(|line| usize::from_str_radix(line.split(';').next()?, 16).ok())
+                .ok()
+                .and_then(|line| usize::from_str_radix(line.split(';').next()?, 16).ok())
                 .ok_or("HTTPS server returned an invalid chunked response.")?;
             offset += end + 2;
-            if length == 0 { break; }
-            let end = offset.checked_add(length).filter(|end| *end + 2 <= payload.len())
+            if length == 0 {
+                break;
+            }
+            let end = offset
+                .checked_add(length)
+                .filter(|end| *end + 2 <= payload.len())
                 .ok_or("HTTPS server returned an incomplete response.")?;
             decoded.extend_from_slice(&payload[offset..end]);
             offset = end + 2;
@@ -179,7 +194,10 @@ fn request(
         }
         payload = decoded;
     }
-    Ok(Response { status, body: payload })
+    Ok(Response {
+        status,
+        body: payload,
+    })
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]

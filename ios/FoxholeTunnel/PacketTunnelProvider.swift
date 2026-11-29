@@ -20,7 +20,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
         guard let tunnelProtocol = protocolConfiguration as? NETunnelProviderProtocol else {
-            completionHandler(tunnelError("Foxhole's VPN configuration is missing."))
+            completionHandler(tunnelError("Foxray's VPN configuration is missing."))
             return
         }
         let configuration = tunnelProtocol.providerConfiguration ?? [:]
@@ -42,7 +42,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         for route in bypassRoutes {
             let parts = route.split(separator: "/", omittingEmptySubsequences: false)
             guard parts.count == 2, let prefix = Int(parts[1]) else {
-                completionHandler(tunnelError("Foxhole returned an invalid split tunnel route."))
+                completionHandler(tunnelError("Foxray returned an invalid split tunnel route."))
                 return
             }
             let address = String(parts[0])
@@ -54,7 +54,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             } else if !address.contains(":"), (0...32).contains(prefix) {
                 let octets = address.split(separator: ".").compactMap { UInt8($0) }
                 guard octets.count == 4 else {
-                    completionHandler(tunnelError("Foxhole returned an invalid IPv4 split tunnel route."))
+                    completionHandler(tunnelError("Foxray returned an invalid IPv4 split tunnel route."))
                     return
                 }
                 let maskValue: UInt32 = prefix == 0 ? 0 : UInt32.max << (32 - prefix)
@@ -62,7 +62,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                     .joined(separator: ".")
                 excludedIPv4.append(NEIPv4Route(destinationAddress: address, subnetMask: mask))
             } else {
-                completionHandler(tunnelError("Foxhole returned an invalid split tunnel route."))
+                completionHandler(tunnelError("Foxray returned an invalid split tunnel route."))
                 return
             }
         }
@@ -235,7 +235,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private static func takeRustString(_ pointer: UnsafeMutablePointer<CChar>?) -> String {
-        guard let pointer else { return "ERR:Foxhole returned no VPN status." }
+        guard let pointer else { return "ERR:Foxray returned no VPN status." }
         defer { foxhole_ios_free_string(pointer) }
         return String(cString: pointer)
     }

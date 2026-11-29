@@ -43,6 +43,9 @@ final class FoxholeModel: NSObject, ObservableObject, ASWebAuthenticationPresent
     @Published private(set) var uploadRate: UInt64 = 0
     @Published var selectedCountry = "fastest"
     @Published var routingRules = UserDefaults.standard.string(forKey: "foxhole.routingRules") ?? ""
+    @Published var killSwitch = UserDefaults.standard.bool(forKey: "foxhole.killSwitch") {
+        didSet { UserDefaults.standard.set(killSwitch, forKey: "foxhole.killSwitch") }
+    }
 
     private var manager: NETunnelProviderManager?
     private var authSession: ASWebAuthenticationSession?
@@ -139,23 +142,47 @@ final class FoxholeModel: NSObject, ObservableObject, ASWebAuthenticationPresent
         guard !connected && !connecting && !busy else { return }
         AccountVault.clear()
         account = nil
-        message = "Signed out of Foxhole. Your Mozilla browser sign-in is unchanged."
+        message = "Signed out of Foxray. Your Mozilla browser sign-in is unchanged."
+    }
+
+    func addRoutingRule(action: String, target: String) -> Bool {
+        let value = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !value.contains("#"), !value.contains(where: \.isWhitespace) else {
+            message = "Enter a domain or an IP network."
+            return false
+        }
+        let separator = routingRules.isEmpty || routingRules.hasSuffix("\n") ? "" : "\n"
+        return saveRoutingRules(routingRules + separator + action + " " + value + "\n")
     }
 
     func saveRoutingRules() {
-        let pointer = routingRules.withCString { foxhole_ios_validate_rules($0) }
+        _ = saveRoutingRules(routingRules)
+    }
+
+    private func saveRoutingRules(_ updated: String) -> Bool {
+        let pointer = updated.withCString { foxhole_ios_validate_rules($0) }
         guard let pointer else {
             message = "Could not validate the routing rules."
-            return
+            return false
         }
         defer { foxhole_ios_free_string(pointer) }
         let result = String(cString: pointer)
         guard result == "OK" else {
             message = result.hasPrefix("ERR:") ? String(result.dropFirst(4)) : "Could not validate the routing rules."
-            return
+            return false
         }
-        UserDefaults.standard.set(routingRules, forKey: "foxhole.routingRules")
+        routingRules = updated
+        UserDefaults.standard.set(updated, forKey: "foxhole.routingRules")
         message = connected ? "Saved. Rules apply after reconnecting." : "Routing rules saved."
+        return true
+    }
+
+    private var hasDirectRoutingRule: Bool {
+        routingRules.split(whereSeparator: \.isNewline).contains { line in
+            let rule = line.prefix(while: { $0 != "#" })
+            let fields = rule.split(whereSeparator: \.isWhitespace)
+            return fields.count == 3 && fields[1] == "direct" && (fields[0] == "proxy" || fields[0] == "tun")
+        }
     }
 
     func refreshRegions() async {
@@ -202,6 +229,10 @@ final class FoxholeModel: NSObject, ObservableObject, ASWebAuthenticationPresent
             return
         }
         guard !busy && !connecting else { return }
+        guard !killSwitch || !hasDirectRoutingRule else {
+            message = "Remove direct routing rules or turn off Kill Switch before connecting."
+            return
+        }
         received = 0
         sent = 0
         downloadRate = 0
@@ -214,10 +245,11 @@ final class FoxholeModel: NSObject, ObservableObject, ASWebAuthenticationPresent
                 let manager = try await loadTunnel()
                 let tunnel = (manager.protocolConfiguration as? NETunnelProviderProtocol) ?? NETunnelProviderProtocol()
                 tunnel.providerBundleIdentifier = Self.tunnelProviderBundleIdentifier
-                tunnel.serverAddress = "Foxhole"
+                tunnel.serverAddress = "Foxray"
+                tunnel.includeAllNetworks = killSwitch
                 tunnel.providerConfiguration = ["country": selectedCountry, "routingRules": routingRules]
                 manager.protocolConfiguration = tunnel
-                manager.localizedDescription = "Foxhole"
+                manager.localizedDescription = "Foxray"
                 manager.isEnabled = true
                 try await save(manager)
                 try await reload(manager)

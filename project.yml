@@ -1,4 +1,4 @@
-name: Foxhole
+name: Foxray
 options:
   deploymentTarget:
     iOS: "16.0"
@@ -9,7 +9,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
 targets:
-  Foxhole:
+  Foxray:
     type: application
     platform: iOS
     sources:
@@ -28,14 +28,14 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_BITCODE: NO
     dependencies:
-      - target: FoxholeTunnel
+      - target: FoxrayTunnel
         embed: true
         codeSign: true
       - framework: NetworkExtension.framework
       - framework: AuthenticationServices.framework
       - framework: build/FoxholeCore.xcframework
         embed: false
-  FoxholeTunnel:
+  FoxrayTunnel:
     type: app-extension
     platform: iOS
     sources:
