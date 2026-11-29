@@ -31,8 +31,8 @@ targets:
       - target: FoxrayTunnel
         embed: true
         codeSign: true
-      - framework: NetworkExtension.framework
-      - framework: AuthenticationServices.framework
+      - sdk: NetworkExtension.framework
+      - sdk: AuthenticationServices.framework
       - framework: build/FoxholeCore.xcframework
         embed: false
   FoxrayTunnel:
@@ -53,6 +53,6 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
     dependencies:
-      - framework: NetworkExtension.framework
+      - sdk: NetworkExtension.framework
       - framework: build/FoxholeCore.xcframework
         embed: false
